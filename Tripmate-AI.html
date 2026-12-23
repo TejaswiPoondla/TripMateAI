@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TripMate AI — Intelligent Multi-Agent Travel Planner</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans (Headings) & Inter (Body) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Leaflet.js 1.9.4 for Realistic Multi-Layer Terrain, Satellite, Roads & Relief Mapping -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            heading: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              dark: '#1e3a8a',
+              primary: '#4f46e5',
+              coral: '#f97316',
+              teal: '#0d9488',
+              bg: '#f8fafc',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-family: 'Inter', sans-serif;
+    }
+
+    h1, h2, h3, h4, .font-heading {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Gradient typography */
+    .gradient-text {
+      background: linear-gradient(135deg, #1e3a8a 0%, #4f46e5 38%, #0d9488 70%, #f97316 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .gradient-text-warm {
+      background: linear-gradient(135deg, #4f46e5 0%, #f97316 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Glassmorphic surfaces */
+    .glass-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.75);
+    }
+
+    /* 360 Panoramic Viewer */
+    .panorama-viewport {
+      position: relative;
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+    }
+    .panorama-viewport:active {
+      cursor: grabbing;
+    }
+    .panorama-track {
+      height: 100%;
+      width: 240%;
+      background-repeat: repeat-x;
+      background-size: auto 100%;
+      will-change: background-position;
+    }
+
+    /* Animated SVG Flowchart dashed lines */
+    @keyframes flowDash {
+      to {
+        stroke-dashoffset: -28;
+      }
+    }
+    .flow-line {
+      stroke-dasharray: 7 7;
+      animation: flowDash 1.2s linear infinite;
+    }
+
+    /* Animated Map Route Polyline */
+    @keyframes routeDash {
+      to {
+        stroke-dashoffset: -36;
+      }
+    }
+    .animated-route {
+      animation: routeDash 1.3s linear infinite;
+    }
+
+    /* Smooth FAQ Accordion */
+    .accordion-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease;
+      opacity: 0;
+    }
+    .accordion-item.open .accordion-content {
+      max-height: 260px;
+      opacity: 1;
+    }
+    .accordion-item.open .accordion-icon {
+      transform: rotate(180deg);
+    }
+
+    /* Keep Leaflet layers below sticky navbar */
+    #route-map {
+      z-index: 1;
+    }
+
+    /* Custom Leaflet markers */
+    .custom-map-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      border: 3px solid #ffffff;
+      box-shadow: 0 10px 20px rgba(15, 23, 42, 0.35);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 800;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .city-hub-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #0ea5e9;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.45);
+    }
+
+    /* Subtle scrollbar for layer pill bar on small screens */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+  <!-- ==================== 1. STICKY GLASSMORPHIC NAVBAR ==================== -->
+  <header class="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <a href="#" class="flex items-center gap-2.5 group">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-900 via-indigo-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform">
+          <i data-lucide="plane-takeoff" class="w-5 h-5"></i>
+        </div>
+        <div class="leading-tight">
+          <span class="font-heading font-extrabold text-xl tracking-tight text-slate-900">TripMate<span class="text-orange-500"> AI</span></span>
+          <span class="hidden sm:block text-[10px] font-semibold uppercase tracking-widest text-teal-600">Multi-Agent Planner</span>
+        </div>
+      </a>
+
+      <nav class="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-slate-600">
+        <a href="#preview-360" class="hover:text-indigo-600 transition-colors">360° Preview</a>
+        <a href="#offerings" class="hover:text-indigo-600 transition-colors">Offerings</a>
+        <a href="#destinations" class="hover:text-indigo-600 transition-colors">Destinations</a>
+        <a href="#architecture" class="hover:text-indigo-600 transition-colors">Architecture</a>
+        <a href="#map-routes" class="hover:text-indigo-600 transition-colors">Map &amp; Routes</a>
+        <a href="#faq" class="hover:text-indigo-600 transition-colors">FAQ</a>
+      </nav>
+
+      <div class="flex items-center gap-3">
+        <a href="#hero-planner" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-sm font-semibold shadow-lg shadow-orange-500/25 hover:-translate-y-0.5 transition-all">
+          <span>Plan My Trip</span>
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+        </a>
+        <button id="mobile-menu-btn" aria-label="Toggle Menu" class="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Drawer -->
+    <div id="mobile-menu" class="hidden md:hidden bg-white border-t border-slate-100 px-4 py-3 space-y-2 text-sm font-medium text-slate-700">
+      <a href="#preview-360" class="block py-2 hover:text-indigo-600">360° Preview</a>
+      <a href="#offerings" class="block py-2 hover:text-indigo-600">Offerings</a>
+      <a href="#destinations" class="block py-2 hover:text-indigo-600">Destinations</a>
+      <a href="#architecture" class="block py-2 hover:text-indigo-600">Architecture</a>
+      <a href="#map-routes" class="block py-2 hover:text-indigo-600">Map &amp; Routes</a>
+      <a href="#faq" class="block py-2 hover:text-indigo-600">FAQ</a>
+    </div>
+  </header> 
+   
+
+  <!-- ==================== 2. HERO SECTION & MINI AI PLANNER ==================== -->
+  <section id="hero-planner" class="relative overflow-hidden pt-12 pb-16 lg:pt-16 lg:pb-24">
+    <div class="pointer-events-none absolute -top-24 -left-24 w-96 h-96 bg-indigo-200/50 rounded-full blur-3xl"></div>
+    <div class="pointer-events-none absolute top-20 -right-24 w-96 h-96 bg-orange-200/40 rounded-full blur-3xl"></div>
+    <div class="pointer-events-none absolute bottom-0 left-1/3 w-80 h-80 bg-teal-200/40 rounded-full blur-3xl"></div>
+
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="grid lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        <!-- Left Copy -->
+        <div class="lg:col-span-6 space-y-6">
+          <div class="inline-flex flex-wrap items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-semibold tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-teal-500 animate-pulse"></span>
+            LangGraph · Groq LLM · AviationStack · Tavily
+          </div>
+
+          <h1 class="font-heading text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.08] text-slate-900">
+            Plan Your <span class="gradient-text">Dream Trip</span> in Seconds with AI
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl">
+            One natural-language prompt coordinates specialized AI agents to compare flights, stays, and fleet rentals—delivering a timed itinerary with transparent budgets in <strong class="text-slate-900">Indian Rupees (₹)</strong>.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-4 pt-2">
+            <a href="#offerings" class="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-900 via-indigo-600 to-teal-600 text-white font-semibold shadow-xl shadow-indigo-600/20 hover:opacity-95 hover:-translate-y-0.5 transition-all">
+              <span>Explore AI Agents &amp; Fleet</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </a>
+            <a href="#map-routes" class="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-white border border-slate-200 text-slate-700 font-semibold hover:border-indigo-300 hover:text-indigo-700 shadow-sm transition-all">
+              <i data-lucide="mountain" class="w-4 h-4 text-orange-500"></i>
+              <span>Terrain Map</span>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-3 gap-4 pt-4 border-t border-slate-200/80 max-w-md">
+            <div>
+              <p class="font-heading font-extrabold text-xl text-indigo-900">3 Agents</p>
+              <p class="text-xs text-slate-500">Parallel orchestration</p>
+            </div>
+            <div>
+              <p class="font-heading font-extrabold text-xl text-teal-600">100% INR</p>
+              <p class="text-xs text-slate-500">Day-wise ₹ budget</p>
+            </div>
+            <div>
+              <p class="font-heading font-extrabold text-xl text-orange-500">Postgres</p>
+              <p class="text-xs text-slate-500">State checkpointing</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Interactive Mini AI Trip Planner -->
+        <div class="lg:col-span-6">
+          <div class="glass-card rounded-3xl p-5 sm:p-7 shadow-2xl shadow-indigo-900/10 border border-white">
+            <div class="flex items-center justify-between mb-5">
+              <div class="flex items-center gap-2.5">
+                <span class="w-9 h-9 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center">
+                  <i data-lucide="bot" class="w-5 h-5"></i>
+                </span>
+                <div>
+                  <h2 class="font-heading font-bold text-slate-900 text-base">Mini AI Trip Planner</h2>
+                  <p class="text-xs text-slate-500">Instant multi-agent budget &amp; itinerary simulator</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold border border-emerald-200">Live ₹ Demo</span>
+            </div>
+
+            <form id="mini-planner-form" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label for="plan-origin" class="block text-xs font-semibold text-slate-600 mb-1">Origin City</label>
+                <select id="plan-origin" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Hyderabad">Hyderabad</option>
+                  <option value="Delhi">Delhi</option>
+                  <option value="Mumbai">Mumbai</option>
+                  <option value="Bengaluru">Bengaluru</option>
+                  <option value="Kochi">Kochi</option>
+                </select>
+              </div>
+              <div>
+                <label for="plan-dest" class="block text-xs font-semibold text-slate-600 mb-1">Destination</label>
+                <select id="plan-dest" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="Goa">Goa</option>
+                  <option value="Jaipur">Jaipur</option>
+                  <option value="Manali">Manali</option>
+                  <option value="Kerala">Kerala</option>
+                  <option value="Leh-Ladakh">Leh-Ladakh</option>
+                  <option value="Bali">Bali</option>
+                </select>
+              </div>
+              <div>
+                <label for="plan-days" class="block text-xs font-semibold text-slate-600 mb-1">Duration (Days)</label>
+                <select id="plan-days" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="3">3 Days / 2 Nights</option>
+                  <option value="4" selected>4 Days / 3 Nights</option>
+                  <option value="5">5 Days / 4 Nights</option>
+                  <option value="7">7 Days / 6 Nights</option>
+                </select>
+              </div>
+              <div>
+                <label for="plan-budget" class="block text-xs font-semibold text-slate-600 mb-1">Total Budget (₹ INR)</label>
+                <select id="plan-budget" class="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="15000">₹15,000 (Budget)</option>
+                  <option value="25000" selected>₹25,000 (Smart Comfort)</option>
+                  <option value="45000">₹45,000 (Premium)</option>
+                  <option value="75000">₹75,000 (Luxury)</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2 pt-1">
+                <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 via-blue-700 to-teal-600 hover:from-indigo-700 hover:to-teal-700 text-white font-semibold text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2 transition-all">
+                  <i data-lucide="wand-2" class="w-4 h-4"></i>
+                  <span>Generate AI Travel Plan in ₹</span>
+                </button>
+              </div>
+            </form>
+
+            <div id="planner-output" class="mt-5 pt-4 border-t border-slate-200/80 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-indigo-700 flex items-center gap-1.5">
+                  <i data-lucide="check-circle-2" class="w-4 h-4 text-teal-600"></i>
+                  <span id="out-title">Hyderabad → Goa · 4 Days</span>
+                </span>
+                <span class="font-bold text-slate-900" id="out-total">Total: ₹24,500</span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2.5 text-center">
+                <div class="rounded-xl bg-indigo-50/90 border border-indigo-100 p-2.5">
+                  <p class="text-[11px] text-indigo-600 font-semibold">✈️ Flight</p>
+                  <p class="font-heading font-bold text-sm text-slate-900 mt-0.5" id="out-flight">₹8,500</p>
+                </div>
+                <div class="rounded-xl bg-teal-50/90 border border-teal-100 p-2.5">
+                  <p class="text-[11px] text-teal-600 font-semibold">🏨 Hotel</p>
+                  <p class="font-heading font-bold text-sm text-slate-900 mt-0.5" id="out-hotel">₹9,500</p>
+                </div>
+                <div class="rounded-xl bg-orange-50/90 border border-orange-100 p-2.5">
+                  <p class="text-[11px] text-orange-600 font-semibold">🛵 Vehicle</p>
+                  <p class="font-heading font-bold text-sm text-slate-900 mt-0.5" id="out-vehicle">₹2,000</p>
+                </div>
+              </div>
+
+              <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-xs text-slate-600 space-y-1" id="out-itinerary">
+                <p><strong class="text-slate-800">Day 1:</strong> Arrive in Goa, pick up rental scooter, sunset at Baga Beach.</p>
+                <p><strong class="text-slate-800">Day 2:</strong> Fort Aguada, Chapora cliff &amp; North Goa café trail.</p>
+                <p><strong class="text-slate-800">Day 3–4:</strong> Old Goa churches, Palolem calm shore &amp; return flight.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. INTERACTIVE 360° PANORAMA VIEWER ==================== -->
+  <section id="preview-360" class="py-14 sm:py-20 bg-white border-y border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-600 mb-2">
+            <i data-lucide="compass" class="w-4 h-4"></i> Immersive Experience
+          </span>
+          <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-slate-900">
+            Explore Demo Places in <span class="gradient-text-warm">360° Panorama</span>
+          </h2>
+          <p class="text-slate-600 text-sm sm:text-base mt-1.5 max-w-xl">
+            Drag horizontally across the view to look around before booking your trip. Switch between iconic Indian getaways below.
+          </p>
+        </div>
+
+        <button id="toggle-autopan" type="button" class="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold transition-colors">
+          <i data-lucide="pause" id="autopan-icon" class="w-4 h-4"></i>
+          <span id="autopan-text">Auto-Pan: ON</span>
+        </button>
+      </div>
+
+      <div class="rounded-3xl overflow-hidden shadow-2xl shadow-slate-900/15 border border-slate-200 relative bg-slate-900">
+        <div id="panorama-viewport" class="panorama-viewport h-[320px] sm:h-[420px] w-full">
+          <div id="panorama-track" class="panorama-track" style="background-image: url('https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=2200&q=80'); background-position: 0% center;"></div>
+        </div>
+
+        <div class="pointer-events-none absolute top-4 left-4 flex items-center gap-2">
+          <span class="px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md text-white text-xs font-semibold flex items-center gap-1.5 border border-white/20">
+            <span class="w-2 h-2 rounded-full bg-orange-400 animate-pulse"></span>
+            360° Interactive View
+          </span>
+          <span id="pano-compass" class="px-3 py-1.5 rounded-full bg-black/55 backdrop-blur-md text-white text-xs font-mono border border-white/20">
+            0° N
+          </span>
+        </div>
+
+        <div class="pointer-events-none absolute bottom-4 left-4 right-4 flex flex-wrap items-end justify-between gap-3">
+          <div class="bg-black/55 backdrop-blur-md border border-white/20 rounded-2xl px-4 py-3 text-white max-w-md">
+            <h3 id="pano-title" class="font-heading font-bold text-lg">Goa Beaches &amp; Coastline</h3>
+            <p id="pano-desc" class="text-xs text-slate-200 mt-0.5">Golden palms, Arabian Sea breeze, and cliffside sunsets starting from ₹12,500.</p>
+          </div>
+          <div class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/90 text-slate-800 text-xs font-semibold shadow">
+            <i data-lucide="move-horizontal" class="w-4 h-4 text-indigo-600"></i>
+            Drag to rotate
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-center gap-3 mt-6">
+        <button type="button" data-pano="goa" class="pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-500/20 transition-all">
+          🏖️ Goa Beaches
+        </button>
+        <button type="button" data-pano="jaipur" class="pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-all">
+          🏰 Jaipur Palace
+        </button>
+        <button type="button" data-pano="kerala" class="pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-all">
+          🌴 Kerala Backwaters
+        </button>
+        <button type="button" data-pano="manali" class="pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-all">
+          🏔️ Manali Mountains
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. CORE OFFERINGS: AI AGENTS & FLEET OPTIONS ==================== -->
+  <section id="offerings" class="py-16 sm:py-24 bg-[#f8fafc]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-3xl mx-auto mb-14">
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-2">
+          <i data-lucide="layers" class="w-4 h-4"></i> Core Offerings
+        </span>
+        <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-slate-900">
+          Specialized AI Agents &amp; <span class="gradient-text">Fleet Options</span>
+        </h2>
+        <p class="text-slate-600 text-sm sm:text-base mt-2.5">
+          Three focused AI agents collaborate seamlessly to handle your flights, stays, vehicles, and day-wise Rupee budgets.
+        </p>
+      </div>
+
+      <!-- 3 Specialized AI Agent Cards -->
+      <div class="grid md:grid-cols-3 gap-6 mb-14">
+        <div class="bg-white rounded-3xl p-6 sm:p-7 border border-indigo-100 shadow-sm hover:shadow-xl transition-all">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+              <i data-lucide="plane" class="w-6 h-6"></i>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">Powered by AviationStack</span>
+          </div>
+          <h3 class="font-heading font-bold text-xl text-slate-900">Flight Research Agent</h3>
+          <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+            Fetches live routes, departure slots, and estimated round-trip airfares directly in ₹ INR.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 sm:p-7 border border-teal-100 shadow-sm hover:shadow-xl transition-all">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center">
+              <i data-lucide="building-2" class="w-6 h-6"></i>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-teal-50 text-teal-700 text-xs font-semibold">Powered by Tavily Search</span>
+          </div>
+          <h3 class="font-heading font-bold text-xl text-slate-900">Hotel &amp; Stay Agent</h3>
+          <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+            Compares boutique resorts, heritage stays, and budget hostels matched to your nightly cap.
+          </p>
+        </div>
+
+        <div class="bg-white rounded-3xl p-6 sm:p-7 border border-orange-100 shadow-sm hover:shadow-xl transition-all">
+          <div class="flex items-center justify-between mb-4">
+            <div class="w-12 h-12 rounded-2xl bg-orange-100 text-orange-700 flex items-center justify-center">
+              <i data-lucide="sparkles" class="w-6 h-6"></i>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-semibold">Powered by Groq LLM + LangGraph</span>
+          </div>
+          <h3 class="font-heading font-bold text-xl text-slate-900">Itinerary &amp; Budget Agent</h3>
+          <p class="text-sm text-slate-600 mt-2 leading-relaxed">
+            Builds a timed day-by-day schedule balancing travel distance, meals, and local rides in ₹.
+          </p>
+        </div>
+      </div>
+
+      <!-- 4 Fleet Options Cards with Photos & INR Pricing -->
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <article class="group bg-white rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all">
+          <div class="relative h-44 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=900&q=80" alt="Commercial Flight" onerror="this.src='https://placehold.co/900x500/4f46e5/ffffff?text=Domestic+Flights'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-indigo-600 text-white text-xs font-bold">Domestic Flights</span>
+          </div>
+          <div class="p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-heading font-bold text-lg text-slate-900">Commercial Flight</h3>
+              <span class="font-heading font-extrabold text-base text-indigo-700">₹4,200+</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Non-stop &amp; saver fares with baggage estimates.
+            </p>
+          </div>
+        </article>
+
+        <article class="group bg-white rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all">
+          <div class="relative h-44 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=900&q=80" alt="SUV Rental" onerror="this.src='https://placehold.co/900x500/0d9488/ffffff?text=Hill+%26+Family+SUV'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-teal-600 text-white text-xs font-bold">Hill &amp; Family SUV</span>
+          </div>
+          <div class="p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-heading font-bold text-lg text-slate-900">SUV Rental</h3>
+              <span class="font-heading font-extrabold text-base text-teal-700">₹2,800/day</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Ideal for Manali, Ladakh &amp; 6-seater road trips.
+            </p>
+          </div>
+        </article>
+
+        <article class="group bg-white rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all">
+          <div class="relative h-44 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1550355291-bbee04a92027?auto=format&fit=crop&w=900&q=80" alt="Sedan Car" onerror="this.src='https://placehold.co/900x500/1e3a8a/ffffff?text=Comfort+Sedan'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-blue-900 text-white text-xs font-bold">Comfort Sedan</span>
+          </div>
+          <div class="p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-heading font-bold text-lg text-slate-900">Sedan Car</h3>
+              <span class="font-heading font-extrabold text-base text-blue-900">₹1,900/day</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              AC intercity cabs &amp; airport transfers in ₹.
+            </p>
+          </div>
+        </article>
+
+        <article class="group bg-white rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all">
+          <div class="relative h-44 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1558981403-c5f9899a28bc?auto=format&fit=crop&w=900&q=80" alt="Bike and Scooter Rental" onerror="this.src='https://placehold.co/900x500/f97316/ffffff?text=Scooter+%2F+Bike'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-orange-500 text-white text-xs font-bold">Scooter / Bike</span>
+          </div>
+          <div class="p-5">
+            <div class="flex items-baseline justify-between gap-2">
+              <h3 class="font-heading font-bold text-lg text-slate-900">Bike &amp; Scooter Rental</h3>
+              <span class="font-heading font-extrabold text-base text-orange-600">₹450/day</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed">
+              Zip across Goa, Jaipur lanes &amp; coastal cafes.
+            </p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. POPULAR DESTINATIONS ==================== -->
+  <section id="destinations" class="py-16 sm:py-24 bg-white border-y border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-orange-600 mb-2">
+          <i data-lucide="flame" class="w-4 h-4"></i> Trending Now
+        </span>
+        <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-slate-900">
+          Popular Trip <span class="gradient-text">Destinations</span>
+        </h2>
+        <p class="text-slate-600 text-sm sm:text-base mt-2">
+          Handpicked getaways with AI-verified starting budgets in Indian Rupees (₹), flight routes, and best travel seasons.
+        </p>
+      </div>
+
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=900&q=80" alt="Goa Beaches" onerror="this.src='https://placehold.co/900x600/0d9488/ffffff?text=Goa+Beaches'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-teal-700">Nov – Feb</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹12,500</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Goa</h3>
+            <p class="text-sm text-slate-600 mt-1">Sun-soaked beaches, coastal forts, water sports, and vibrant sunset cafés.</p>
+            <button type="button" onclick="selectDestination('Goa')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=900&q=80" alt="Jaipur Hawa Mahal" onerror="this.src='https://placehold.co/900x600/f97316/ffffff?text=Jaipur+Palace'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-orange-700">Oct – Mar</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹14,200</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Jaipur</h3>
+            <p class="text-sm text-slate-600 mt-1">Royal palaces, Amber Fort viewpoints, heritage stays, and Rajasthani cuisine.</p>
+            <button type="button" onclick="selectDestination('Jaipur')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=900&q=80" alt="Manali Mountains" onerror="this.src='https://placehold.co/900x600/1e3a8a/ffffff?text=Manali+Himalayas'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-blue-700">Mar – Jun</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹16,800</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Manali</h3>
+            <p class="text-sm text-slate-600 mt-1">Snowy Solang Valley peaks, pine trails, cozy mountain cafés, and road trips.</p>
+            <button type="button" onclick="selectDestination('Manali')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=900&q=80" alt="Kerala Backwaters" onerror="this.src='https://placehold.co/900x600/0f766e/ffffff?text=Kerala+Backwaters'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-teal-700">Sep – Mar</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹18,900</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Kerala</h3>
+            <p class="text-sm text-slate-600 mt-1">Serene Alleppey houseboats, Munnar tea hills, and spice-scented coastal towns.</p>
+            <button type="button" onclick="selectDestination('Kerala')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1581793745862-99fde7fa73d2?auto=format&fit=crop&w=900&q=80" alt="Leh Ladakh" onerror="this.src='https://placehold.co/900x600/4f46e5/ffffff?text=Leh-Ladakh'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-indigo-700">May – Sep</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹29,500</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Leh-Ladakh</h3>
+            <p class="text-sm text-slate-600 mt-1">Pangong Lake reflections, high mountain passes, and unforgettable bike expeditions.</p>
+            <button type="button" onclick="selectDestination('Leh-Ladakh')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+
+        <article class="group bg-[#f8fafc] rounded-3xl overflow-hidden border border-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300">
+          <div class="relative h-52 overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=900&q=80" alt="Bali Indonesia" onerror="this.src='https://placehold.co/900x600/059669/ffffff?text=Bali+Indonesia'" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            <span class="absolute top-3 left-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur text-xs font-semibold text-emerald-700">Apr – Oct</span>
+            <span class="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-bold">From ₹46,000</span>
+          </div>
+          <div class="p-5">
+            <h3 class="font-heading font-bold text-xl text-slate-900">Bali</h3>
+            <p class="text-sm text-slate-600 mt-1">Ubud rice terraces, ocean cliffs, coral reefs, and boutique villas in INR.</p>
+            <button type="button" onclick="selectDestination('Bali')" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-sm font-semibold transition-colors">
+              Plan This Trip →
+            </button>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. SOCIAL PROOF / TESTIMONIALS ==================== -->
+  <section class="py-14 bg-[#f8fafc]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-xl mx-auto mb-10">
+        <h2 class="font-heading text-2xl sm:text-3xl font-extrabold text-slate-900">
+          Loved by Smart Travelers
+        </h2>
+        <p class="text-sm text-slate-600 mt-1">Real plans, zero tab overload, accurate Rupee budgets.</p>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-6">
+        <div class="rounded-2xl bg-white p-6 border border-slate-200/70 shadow-sm">
+          <div class="flex text-amber-400 mb-3">★★★★★</div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            “Planned our 4-day Goa trip from Hyderabad under ₹24,500. It even factored in scooter rental and morning flight timings.”
+          </p>
+          <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+            <span class="font-heading font-bold text-sm text-slate-900">Aarav Sharma</span>
+            <span class="text-xs text-teal-600 font-semibold">Saved ₹4,200</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white p-6 border border-slate-200/70 shadow-sm">
+          <div class="flex text-amber-400 mb-3">★★★★★</div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            “The terrain map helped us decide between flying to Jaipur or taking a road trip SUV. Every single day plan felt custom-made.”
+          </p>
+          <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+            <span class="font-heading font-bold text-sm text-slate-900">Priya Nair</span>
+            <span class="text-xs text-indigo-600 font-semibold">Kochi → Jaipur</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white p-6 border border-slate-200/70 shadow-sm">
+          <div class="flex text-amber-400 mb-3">★★★★★</div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            “Having flights, stays, and local cabs reconciled by separate AI agents meant no conflicting check-in times or hidden INR costs.”
+          </p>
+          <div class="mt-4 pt-3 border-t border-slate-200 flex items-center justify-between">
+            <span class="font-heading font-bold text-sm text-slate-900">Rohan Kulkarni</span>
+            <span class="text-xs text-orange-600 font-semibold">Bengaluru → Manali</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 7. SYSTEM ARCHITECTURE & COLORFUL FLOWCHART ==================== -->
+  <section id="architecture" class="py-16 sm:py-24 bg-white border-y border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-600 mb-2">
+            <i data-lucide="workflow" class="w-4 h-4"></i> System Architecture
+          </span>
+          <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-slate-900">
+            How TripMate AI <span class="gradient-text-warm">Orchestrates</span> Your Trip
+          </h2>
+          <p class="text-slate-600 text-sm sm:text-base mt-2 max-w-2xl">
+            Every travel request flows cleanly through our LangGraph multi-agent pipeline with persistent PostgreSQL checkpointing.
+          </p>
+        </div>
+
+        <div class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold self-start md:self-auto">
+          <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i>
+          <span>Persistent PostgreSQL Checkpointer</span>
+        </div>
+      </div>
+
+      <div class="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 p-5 sm:p-8 text-white overflow-x-auto shadow-2xl border border-indigo-500/20">
+        <svg viewBox="0 0 1040 310" class="w-full min-w-[780px] h-auto" role="img" aria-label="TripMate AI LangGraph multi-agent pipeline with PostgreSQL checkpointing">
+          <defs>
+            <linearGradient id="promptGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#312e81" />
+              <stop offset="100%" stop-color="#4f46e5" />
+            </linearGradient>
+            <linearGradient id="flightGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#1e1b4b" />
+              <stop offset="100%" stop-color="#4338ca" />
+            </linearGradient>
+            <linearGradient id="stayGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#042f2e" />
+              <stop offset="100%" stop-color="#0d9488" />
+            </linearGradient>
+            <linearGradient id="fleetGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#431407" />
+              <stop offset="100%" stop-color="#ea580c" />
+            </linearGradient>
+            <linearGradient id="superGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#0f766e" />
+              <stop offset="100%" stop-color="#2563eb" />
+            </linearGradient>
+            <linearGradient id="outGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#059669" />
+              <stop offset="100%" stop-color="#10b981" />
+            </linearGradient>
+          </defs>
+
+          <path d="M 185 135 C 235 135, 235 58, 285 58" stroke="#818cf8" stroke-width="3" fill="none" class="flow-line" />
+          <path d="M 185 135 L 285 135" stroke="#2dd4bf" stroke-width="3" fill="none" class="flow-line" />
+          <path d="M 185 135 C 235 135, 235 212, 285 212" stroke="#fb923c" stroke-width="3" fill="none" class="flow-line" />
+
+          <path d="M 525 58 C 575 58, 575 135, 625 135" stroke="#818cf8" stroke-width="3" fill="none" class="flow-line" />
+          <path d="M 525 135 L 625 135" stroke="#2dd4bf" stroke-width="3" fill="none" class="flow-line" />
+          <path d="M 525 212 C 575 212, 575 135, 625 135" stroke="#fb923c" stroke-width="3" fill="none" class="flow-line" />
+
+          <path d="M 825 135 L 875 135" stroke="#34d399" stroke-width="3.5" fill="none" class="flow-line" />
+
+          <path d="M 100 185 L 100 268 L 725 268 L 725 182" stroke="#34d399" stroke-width="2.5" stroke-dasharray="5 5" fill="none" />
+          <path d="M 405 88 L 405 268" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.55" fill="none" />
+          <path d="M 405 165 L 405 268" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.55" fill="none" />
+          <path d="M 405 242 L 405 268" stroke="#34d399" stroke-width="1.5" stroke-dasharray="3 5" opacity="0.55" fill="none" />
+
+          <rect x="16" y="85" width="169" height="100" rx="18" fill="url(#promptGrad)" stroke="#a5b4fc" stroke-width="1.5" />
+          <text x="100" y="122" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="800">💬 User Prompt</text>
+          <text x="100" y="146" text-anchor="middle" fill="#e0e7ff" font-size="12">Natural language</text>
+          <text x="100" y="166" text-anchor="middle" fill="#c7d2fe" font-size="11">City · Days · ₹ Cap</text>
+
+          <rect x="285" y="24" width="240" height="64" rx="16" fill="url(#flightGrad)" stroke="#a5b4fc" stroke-width="1.5" />
+          <text x="405" y="51" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">✈️ Flight Research Agent</text>
+          <text x="405" y="72" text-anchor="middle" fill="#c7d2fe" font-size="11">AviationStack · Live ₹ Fares</text>
+
+          <rect x="285" y="103" width="240" height="64" rx="16" fill="url(#stayGrad)" stroke="#5eead4" stroke-width="1.5" />
+          <text x="405" y="130" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">🏨 Hotel &amp; Stay Agent</text>
+          <text x="405" y="151" text-anchor="middle" fill="#ccfbf1" font-size="11">Tavily Search · Nightly ₹ Cap</text>
+
+          <rect x="285" y="182" width="240" height="64" rx="16" fill="url(#fleetGrad)" stroke="#fdba74" stroke-width="1.5" />
+          <text x="405" y="209" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="700">🚗 Mobility / Fleet Agent</text>
+          <text x="405" y="230" text-anchor="middle" fill="#ffedd5" font-size="11">SUV · Sedan · Bike · Routes</text>
+
+          <rect x="625" y="85" width="200" height="100" rx="18" fill="url(#superGrad)" stroke="#6ee7b7" stroke-width="1.5" />
+          <text x="725" y="119" text-anchor="middle" fill="#ffffff" font-size="13.5" font-weight="800">🧠 Supervisor Agent</text>
+          <text x="725" y="141" text-anchor="middle" fill="#ecfdf5" font-size="11.5">Groq LLM + LangGraph</text>
+          <text x="725" y="162" text-anchor="middle" fill="#a7f3d0" font-size="11">Itinerary &amp; ₹ Audit</text>
+
+          <rect x="875" y="85" width="149" height="100" rx="18" fill="url(#outGrad)" stroke="#bbf7d0" stroke-width="1.5" />
+          <text x="950" y="122" text-anchor="middle" fill="#ffffff" font-size="14.5" font-weight="800">✅ Final Itinerary</text>
+          <text x="950" y="146" text-anchor="middle" fill="#ecfdf5" font-size="12">Timed Day Plan</text>
+          <text x="950" y="166" text-anchor="middle" fill="#d1fae5" font-size="11">Verified ₹ Total</text>
+
+          <rect x="260" y="250" width="380" height="36" rx="18" fill="#064e3b" stroke="#34d399" stroke-width="1.5" />
+          <text x="450" y="273" text-anchor="middle" fill="#ecfdf5" font-size="12" font-weight="700">🗄️ PostgreSQL Checkpointer — Thread State &amp; Resume</text>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 8. UPGRADED REALISTIC MULTI-LAYER MAP & DISTANCE FINDER ==================== -->
+  <section id="map-routes" class="py-16 sm:py-24 bg-[#f8fafc]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-600 mb-2">
+            <i data-lucide="mountain" class="w-4 h-4"></i> Multi-Layer GIS &amp; Relief Engine
+          </span>
+          <h2 class="font-heading text-3xl sm:text-4xl font-extrabold text-slate-900">
+            Interactive Map &amp; <span class="gradient-text">Distance Finder</span>
+          </h2>
+          <p class="text-slate-600 text-sm sm:text-base mt-1">
+            Switch across Terrain/Elevation, Satellite Imagery, Hybrid Labels, Roads &amp; Streets, Night Roads, and Hillshade relief with live overlays.
+          </p>
+        </div>
+
+        <a id="open-gmaps-link" href="https://www.google.com/maps/dir/Hyderabad/Goa" target="_blank" rel="noopener noreferrer" class="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-400 text-slate-800 hover:text-indigo-700 text-xs font-semibold shadow-sm transition-all">
+          <i data-lucide="external-link" class="w-4 h-4 text-orange-500"></i>
+          <span>Open in Google Maps</span>
+        </a>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-6 items-start">
+        <!-- Route & Overlay Controls -->
+        <div class="lg:col-span-4 bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
+            <div>
+              <label for="map-origin" class="block text-xs font-semibold text-slate-600 mb-1">From</label>
+              <select id="map-origin" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Hyderabad">Hyderabad</option>
+                <option value="Delhi">Delhi</option>
+                <option value="Mumbai">Mumbai</option>
+                <option value="Bengaluru">Bengaluru</option>
+                <option value="Kochi">Kochi</option>
+              </select>
+            </div>
+            <div>
+              <label for="map-dest" class="block text-xs font-semibold text-slate-600 mb-1">To</label>
+              <select id="map-dest" class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="Goa">Goa</option>
+                <option value="Jaipur">Jaipur</option>
+                <option value="Manali">Manali</option>
+                <option value="Kerala">Kerala</option>
+                <option value="Leh-Ladakh">Leh-Ladakh</option>
+                <option value="Bali">Bali</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="calc-route-btn" type="button" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-700 hover:to-teal-700 text-white text-sm font-semibold shadow-md shadow-indigo-500/20 transition-all">
+            Update Route on Map
+          </button>
+
+          <!-- Toggleable GIS Overlays -->
+          <div class="pt-2 border-t border-slate-200 space-y-2">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Map Overlays</p>
+            <label class="flex items-center justify-between text-xs font-medium text-slate-700 py-1 cursor-pointer">
+              <span class="flex items-center gap-2"><i data-lucide="train-front" class="w-3.5 h-3.5 text-indigo-600"></i> Railways (OpenRailwayMap)</span>
+              <input id="overlay-railways" type="checkbox" class="rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+            <label class="flex items-center justify-between text-xs font-medium text-slate-700 py-1 cursor-pointer">
+              <span class="flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-sky-600"></i> City Hub Markers</span>
+              <input id="overlay-cities" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+            <label class="flex items-center justify-between text-xs font-medium text-slate-700 py-1 cursor-pointer">
+              <span class="flex items-center gap-2"><i data-lucide="spline" class="w-3.5 h-3.5 text-orange-500"></i> Animated Route Arc</span>
+              <input id="overlay-route" type="checkbox" checked class="rounded text-indigo-600 focus:ring-indigo-500" />
+            </label>
+          </div>
+
+          <!-- Distance & Travel Estimates -->
+          <div class="pt-3 border-t border-slate-200 space-y-2 text-sm">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Straight-Line (Haversine)</span>
+              <strong id="route-haversine" class="text-slate-900">536 km</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Est. Road Distance</span>
+              <strong id="route-road-km" class="text-slate-900">686 km</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Est. Flight Time</span>
+              <strong id="route-flight" class="text-indigo-700">1h 12m</strong>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Est. Road Drive</span>
+              <strong id="route-drive" class="text-teal-700">~12h 15m</strong>
+            </div>
+          </div>
+
+          <!-- Live Tile Status Indicator -->
+          <div class="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 text-[11px] text-slate-600 flex items-start gap-2">
+            <span id="tile-status-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0 mt-1"></span>
+            <span id="map-layer-status">Tile Status: Initializing Terrain/Elevation layer...</span>
+          </div>
+        </div>
+
+        <!-- Map Container with Base Layer Switcher Bar -->
+        <div class="lg:col-span-8 relative rounded-3xl overflow-hidden border border-slate-200 shadow-lg bg-slate-900">
+          <div class="absolute top-3 left-3 right-3 z-[400] flex items-center justify-end pointer-events-none">
+            <div class="pointer-events-auto flex items-center gap-1 p-1 rounded-xl bg-white/95 backdrop-blur-md shadow-lg border border-slate-200 overflow-x-auto no-scrollbar max-w-full">
+              <button type="button" data-layer="terrain" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition-all">
+                Terrain
+              </button>
+              <button type="button" data-layer="satellite" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all">
+                Satellite
+              </button>
+              <button type="button" data-layer="hybrid" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all">
+                Hybrid Labels
+              </button>
+              <button type="button" data-layer="roads" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all">
+                Roads
+              </button>
+              <button type="button" data-layer="night" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all">
+                Night Roads
+              </button>
+              <button type="button" data-layer="hillshade" class="map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all">
+                Hillshade
+              </button>
+            </div>
+          </div>
+
+          <div id="route-map" class="h-[420px] sm:h-[480px] w-full"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 9. FAQ ACCORDION ==================== -->
+  <section id="faq" class="py-16 bg-white border-t border-slate-200/70">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center mb-10">
+        <h2 class="font-heading text-2xl sm:text-3xl font-extrabold text-slate-900">Frequently Asked Questions</h2>
+      </div>
+
+      <div class="space-y-3">
+        <div class="accordion-item open rounded-2xl border border-slate-200 bg-slate-50/70 px-5">
+          <button type="button" class="accordion-trigger w-full py-4 flex items-center justify-between text-left font-heading font-bold text-slate-900 text-sm sm:text-base">
+            <span>Are the INR budgets in the mini planner live bookings?</span>
+            <i data-lucide="chevron-down" class="accordion-icon w-4 h-4 text-slate-500 transition-transform"></i>
+          </button>
+          <div class="accordion-content">
+            <p class="pb-4 text-sm text-slate-600">
+              This landing page runs an instant client-side simulator for demonstration. Connect your backend LangGraph API to pull live AviationStack fares and real-time hotel inventory.
+            </p>
+          </div>
+        </div>
+
+        <div class="accordion-item rounded-2xl border border-slate-200 bg-slate-50/70 px-5">
+          <button type="button" class="accordion-trigger w-full py-4 flex items-center justify-between text-left font-heading font-bold text-slate-900 text-sm sm:text-base">
+            <span>How does PostgreSQL checkpointing help in multi-agent trips?</span>
+            <i data-lucide="chevron-down" class="accordion-icon w-4 h-4 text-slate-500 transition-transform"></i>
+          </button>
+          <div class="accordion-content">
+            <p class="pb-4 text-sm text-slate-600">
+              Every LangGraph node state is persisted per thread so users can refine budgets, swap fleet vehicles, or resume interrupted research without losing prior agent findings.
+            </p>
+          </div>
+        </div>
+
+        <div class="accordion-item rounded-2xl border border-slate-200 bg-slate-50/70 px-5">
+          <button type="button" class="accordion-trigger w-full py-4 flex items-center justify-between text-left font-heading font-bold text-slate-900 text-sm sm:text-base">
+            <span>Can I customize vehicle types and pacing?</span>
+            <i data-lucide="chevron-down" class="accordion-icon w-4 h-4 text-slate-500 transition-transform"></i>
+          </button>
+          <div class="accordion-content">
+            <p class="pb-4 text-sm text-slate-600">
+              Yes. Clicking “Plan This Trip →” on any destination card pre-selects that city in the planner so you can adjust days, budget tiers, and origin cities.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 10. FULL FOOTER ==================== -->
+  <footer class="bg-slate-950 text-slate-300 border-t border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 pb-10 border-b border-slate-800">
+        <div class="md:col-span-5 space-y-3">
+          <a href="#" class="inline-flex items-center gap-2.5 text-white font-heading font-extrabold text-xl tracking-tight">
+            <span class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-900 via-indigo-600 to-teal-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+              <i data-lucide="plane-takeoff" class="w-5 h-5"></i>
+            </span>
+            <span>TripMate<span class="text-orange-400"> AI</span></span>
+          </a>
+          <p class="text-sm text-slate-400 leading-relaxed max-w-md">
+            An intelligent multi-agent travel planning platform powered by LangGraph, Groq LLM, AviationStack, Tavily, and PostgreSQL.
+          </p>
+        </div>
+
+        <div class="md:col-span-3 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-white">Quick Links</h3>
+          <ul class="space-y-2 text-sm text-slate-400">
+            <li><a href="#preview-360" class="hover:text-white transition-colors">360° Preview</a></li>
+            <li><a href="#destinations" class="hover:text-white transition-colors">Destinations</a></li>
+            <li><a href="#architecture" class="hover:text-white transition-colors">AI Flowchart</a></li>
+            <li><a href="#map-routes" class="hover:text-white transition-colors">Map &amp; Routes</a></li>
+          </ul>
+        </div>
+
+        <div class="md:col-span-4 space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-white">Contact</h3>
+          <ul class="space-y-2 text-sm text-slate-400">
+            <li class="flex items-center gap-2">
+              <i data-lucide="mail" class="w-4 h-4 text-orange-400 shrink-0"></i>
+              <a href="mailto:hello@tripmate.ai" class="hover:text-orange-400 transition-colors">hello@tripmate.ai</a>
+            </li>
+            <li class="flex items-center gap-2">
+              <i data-lucide="map-pin" class="w-4 h-4 text-teal-400 shrink-0"></i>
+              <span>Hyderabad, Telangana, India</span>
+            </li>
+          </ul>
+          <blockquote class="pt-2 text-xs italic text-slate-400 border-l-2 border-teal-500 pl-3">
+            “Every destination is a chapter in the book of life.”
+          </blockquote>
+        </div>
+      </div>
+
+      <div class="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+        <p>© 2026 TripMate AI. Built for smarter journeys in ₹.</p>
+        <p>LangGraph · Groq LLM · AviationStack · Tavily · PostgreSQL</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== COMPLETE JAVASCRIPT ==================== -->
+  <script>
+    lucide.createIcons();
+
+    // 1. Mobile Navigation Drawer Toggle
+    const mobileBtn = document.getElementById('mobile-menu-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+    mobileBtn?.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+    mobileMenu?.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => mobileMenu.classList.add('hidden'));
+    });
+
+    // 2. Mini AI Trip Planner Simulator
+    const itineraries = {
+      Goa: [
+        '<p><strong class="text-slate-800">Day 1:</strong> Arrive in Goa, pick up rental scooter (₹450/day), sunset at Baga Beach.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Fort Aguada, Chapora cliff &amp; North Goa café trail.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> Old Goa churches, Palolem calm shore &amp; return flight.</p>'
+      ],
+      Jaipur: [
+        '<p><strong class="text-slate-800">Day 1:</strong> Hawa Mahal walk, Johari Bazaar &amp; rooftop dinner.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Amber Fort sunrise, Jal Mahal &amp; Nahargarh sunset.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> City Palace, Jantar Mantar &amp; heritage departure.</p>'
+      ],
+      Manali: [
+        '<p><strong class="text-slate-800">Day 1:</strong> Check in, Old Manali cafés &amp; Hadimba Temple.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Hill SUV (₹2,800/day) to Solang Valley &amp; Atal Tunnel.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> Naggar Castle, riverfront stroll &amp; return.</p>'
+      ],
+      Kerala: [
+        '<p><strong class="text-slate-800">Day 1:</strong> Fort Kochi heritage walk &amp; Chinese fishing nets.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Alleppey backwater cruise &amp; coastal seafood.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> Munnar tea estates &amp; spice gardens.</p>'
+      ],
+      'Leh-Ladakh': [
+        '<p><strong class="text-slate-800">Day 1:</strong> Acclimatization in Leh, Shanti Stupa at dusk.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Magnetic Hill, Hall of Fame &amp; monasteries.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> Pangong Lake excursion &amp; high-pass views.</p>'
+      ],
+      Bali: [
+        '<p><strong class="text-slate-800">Day 1:</strong> Seminyak beach club &amp; Uluwatu cliff sunset.</p>',
+        '<p><strong class="text-slate-800">Day 2:</strong> Tegallalang rice terraces &amp; Ubud art market.</p>',
+        '<p><strong class="text-slate-800">Day 3–4:</strong> Nusa Penida coastal tour &amp; villa checkout.</p>'
+      ]
+    };
+
+    const fmtINR = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
+
+    function updatePlanner() {
+      const origin = document.getElementById('plan-origin').value;
+      const dest = document.getElementById('plan-dest').value;
+      const days = parseInt(document.getElementById('plan-days').value, 10);
+      const budget = parseInt(document.getElementById('plan-budget').value, 10);
+
+      const flight = dest === 'Bali' ? Math.max(18500, budget * 0.42) : Math.max(4200, budget * 0.34);
+      const hotel = budget * 0.38;
+      const vehicle = dest === 'Manali' || dest === 'Leh-Ladakh'
+        ? Math.min(budget * 0.16, days * 2800 * 0.5)
+        : Math.min(budget * 0.1, days * 450 * 1.1);
+      const total = flight + hotel + vehicle + budget * 0.12;
+
+      document.getElementById('out-title').textContent = `${origin} → ${dest} · ${days} Days`;
+      document.getElementById('out-flight').textContent = fmtINR(flight);
+      document.getElementById('out-hotel').textContent = fmtINR(hotel);
+      document.getElementById('out-vehicle').textContent = fmtINR(vehicle);
+      document.getElementById('out-total').textContent = `Total: ${fmtINR(total)}`;
+      document.getElementById('out-itinerary').innerHTML = (itineraries[dest] || itineraries.Goa).join('');
+    }
+
+    document.getElementById('mini-planner-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      updatePlanner();
+    });
+
+    window.selectDestination = (dest) => {
+      const sel = document.getElementById('plan-dest');
+      if (sel) sel.value = dest;
+      updatePlanner();
+      document.getElementById('hero-planner')?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    // 3. Interactive 360° Panorama Viewer
+    const panoData = {
+      goa: {
+        title: 'Goa Beaches & Coastline',
+        desc: 'Golden palms, Arabian Sea breeze, and cliffside sunsets starting from ₹12,500.',
+        img: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=2200&q=80'
+      },
+      jaipur: {
+        title: 'Jaipur Royal Architecture',
+        desc: 'Pink City facades, hilltop forts, and vibrant bazaars starting from ₹14,200.',
+        img: 'https://images.unsplash.com/photo-1599661046289-e31897846e41?auto=format&fit=crop&w=2200&q=80'
+      },
+      kerala: {
+        title: 'Kerala Backwaters & Palms',
+        desc: 'Calm lagoons, houseboat mornings, and lush coconut groves starting from ₹18,900.',
+        img: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=2200&q=80'
+      },
+      manali: {
+        title: 'Manali Alpine Ridges',
+        desc: 'Crisp Himalayan air, pine valleys, and snow viewpoints starting from ₹16,800.',
+        img: 'https://images.unsplash.com/photo-1626621341517-bbf3d9990a23?auto=format&fit=crop&w=2200&q=80'
+      }
+    };
+
+    const viewport = document.getElementById('panorama-viewport');
+    const track = document.getElementById('panorama-track');
+    const compass = document.getElementById('pano-compass');
+    let panoPos = 0;
+    let isDragging = false;
+    let startX = 0;
+    let autoPan = true;
+
+    function renderPano() {
+      const wrapped = ((panoPos % 100) + 100) % 100;
+      track.style.backgroundPosition = `${wrapped}% center`;
+      const deg = Math.round((wrapped / 100) * 360);
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const dir = dirs[Math.round(deg / 45) % 8];
+      compass.textContent = `${deg}° ${dir}`;
+    }
+
+    viewport?.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      startX = e.clientX;
+      viewport.setPointerCapture(e.pointerId);
+    });
+    viewport?.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - startX;
+      startX = e.clientX;
+      panoPos -= dx * 0.12;
+      renderPano();
+    });
+    viewport?.addEventListener('pointerup', () => { isDragging = false; });
+
+    setInterval(() => {
+      if (autoPan && !isDragging) {
+        panoPos += 0.18;
+        renderPano();
+      }
+    }, 40);
+
+    document.getElementById('toggle-autopan')?.addEventListener('click', () => {
+      autoPan = !autoPan;
+      document.getElementById('autopan-text').textContent = `Auto-Pan: ${autoPan ? 'ON' : 'OFF'}`;
+    });
+
+    document.querySelectorAll('.pano-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.pano;
+        const item = panoData[key];
+        if (!item) return;
+        track.style.backgroundImage = `url('${item.img}')`;
+        document.getElementById('pano-title').textContent = item.title;
+        document.getElementById('pano-desc').textContent = item.desc;
+        document.querySelectorAll('.pano-btn').forEach((b) => {
+          b.className = 'pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-all';
+        });
+        btn.className = 'pano-btn px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white shadow-md shadow-indigo-500/20 transition-all';
+      });
+    });
+
+    // 4. Realistic Multi-Layer Leaflet Map Engine
+    const coords = {
+      Hyderabad: [17.385, 78.4867],
+      Delhi: [28.6139, 77.209],
+      Mumbai: [19.076, 72.8777],
+      Bengaluru: [12.9716, 77.5946],
+      Kochi: [9.9312, 76.2673],
+      Goa: [15.2993, 74.124],
+      Jaipur: [26.9124, 75.7873],
+      Manali: [32.2396, 77.1887],
+      Kerala: [10.8505, 76.2711],
+      'Leh-Ladakh': [34.1526, 77.5771],
+      Bali: [-8.3405, 115.092]
+    };
+
+    const map = L.map('route-map', {
+      center: [16.5, 76.5],
+      zoom: 6
+    });
+
+    const baseLayerGroup = L.layerGroup().addTo(map);
+    const railwayLayer = L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      opacity: 0.72,
+      attribution: '&copy; OpenRailwayMap'
+    });
+    const cityHubsLayer = L.layerGroup().addTo(map);
+    const routeLayer = L.layerGroup().addTo(map);
+
+    // Populate City Hub Markers
+    Object.entries(coords).forEach(([city, latlng]) => {
+      const dotIcon = L.divIcon({
+        className: '',
+        html: '<div class="city-hub-dot"></div>',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6]
+      });
+      L.marker(latlng, { icon: dotIcon, interactive: true })
+        .bindPopup(`<strong>${city}</strong><br/><span style="font-size:11px;color:#64748b;">TripMate AI Hub</span>`)
+        .addTo(cityHubsLayer);
+    });
+
+    const statusEl = document.getElementById('map-layer-status');
+    const statusDot = document.getElementById('tile-status-dot');
+
+    function setStatus(state, text) {
+      if (statusEl) statusEl.textContent = text;
+      if (!statusDot) return;
+      statusDot.className = 'w-2.5 h-2.5 rounded-full shrink-0 mt-1 ' + (
+        state === 'ok' ? 'bg-emerald-500' : state === 'fallback' ? 'bg-amber-500' : 'bg-rose-500'
+      );
+    }
+
+    function createTileWithFallback(primaryUrl, fallbackUrl, label, opts = {}) {
+      let errors = 0;
+      let loaded = 0;
+      let switched = false;
+
+      const primary = L.tileLayer(primaryUrl, {
+        maxZoom: opts.maxZoom || 19,
+        opacity: opts.opacity ?? 1,
+        attribution: opts.attribution || 'GIS Tiles'
+      });
+
+      const fallback = fallbackUrl
+        ? L.tileLayer(fallbackUrl, {
+            maxZoom: opts.maxZoom || 19,
+            opacity: opts.opacity ?? 1,
+            attribution: opts.fallbackAttribution || 'Fallback GIS Tiles'
+          })
+        : null;
+
+      primary.on('tileload', () => {
+        loaded += 1;
+        if (!switched && loaded > 0) {
+          setStatus('ok', `Tile Status: ${label} active (${loaded} tiles loaded).`);
+        }
+      });
+
+      primary.on('tileerror', () => {
+        errors += 1;
+        if (fallback && !switched && errors >= 4 && baseLayerGroup.hasLayer(primary)) {
+          switched = true;
+          baseLayerGroup.removeLayer(primary);
+          fallback.addTo(baseLayerGroup);
+          setStatus('fallback', `Tile Status: ${label} switched to fallback provider.`);
+        } else if (!fallback && errors >= 6) {
+          setStatus('error', `Tile Status: ${label} experiencing tile errors.`);
+        }
+      });
+
+      return primary;
+    }
+
+    function setBaseLayer(key) {
+      baseLayerGroup.clearLayers();
+      setStatus('ok', `Tile Status: Loading ${key} layer...`);
+
+      switch (key) {
+        case 'satellite': {
+          const sat = createTileWithFallback(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+            'Satellite Imagery (Esri World Imagery)',
+            { attribution: '&copy; Esri World Imagery' }
+          );
+          sat.addTo(baseLayerGroup);
+          break;
+        }
+        case 'hybrid': {
+          const sat = createTileWithFallback(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            'https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+            'Hybrid Imagery + Labels',
+            { attribution: '&copy; Esri World Imagery' }
+          );
+          const labels = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 19, opacity: 0.95, attribution: '&copy; Esri Boundaries & Places' }
+          );
+          sat.addTo(baseLayerGroup);
+          labels.addTo(baseLayerGroup);
+          break;
+        }
+        case 'roads': {
+          const roads = createTileWithFallback(
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+            'Roads & Streets (OSM / CartoDB Voyager)',
+            { attribution: '&copy; OpenStreetMap contributors' }
+          );
+          roads.addTo(baseLayerGroup);
+          break;
+        }
+        case 'night': {
+          const night = createTileWithFallback(
+            'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            'Night / Dark Roads (CartoDB Dark Matter)',
+            { attribution: '&copy; CARTO & OpenStreetMap' }
+          );
+          night.addTo(baseLayerGroup);
+          break;
+        }
+        case 'hillshade': {
+          const base = createTileWithFallback(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}',
+            'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+            'Hillshade Relief + Terrain',
+            { attribution: '&copy; Esri Terrain Base' }
+          );
+          const shade = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 16, opacity: 0.55, attribution: '&copy; Esri Hillshade' }
+          );
+          base.addTo(baseLayerGroup);
+          shade.addTo(baseLayerGroup);
+          break;
+        }
+        case 'terrain':
+        default: {
+          const terrain = createTileWithFallback(
+            'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+            'Terrain / Elevation (OpenTopoMap + Esri Topo fallback)',
+            { attribution: '&copy; OpenTopoMap' }
+          );
+          terrain.addTo(baseLayerGroup);
+          break;
+        }
+      }
+    }
+
+    setBaseLayer('terrain');
+
+    document.querySelectorAll('.map-layer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.layer;
+        setBaseLayer(key);
+        document.querySelectorAll('.map-layer-btn').forEach((b) => {
+          b.className = 'map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition-all';
+        });
+        btn.className = 'map-layer-btn whitespace-nowrap px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition-all';
+      });
+    });
+
+    // Overlay Toggles
+    const railToggle = document.getElementById('overlay-railways');
+    const cityToggle = document.getElementById('overlay-cities');
+    const routeToggle = document.getElementById('overlay-route');
+
+    railToggle?.addEventListener('change', () => {
+      if (railToggle.checked) railwayLayer.addTo(map);
+      else map.removeLayer(railwayLayer);
+    });
+
+    cityToggle?.addEventListener('change', () => {
+      if (cityToggle.checked) cityHubsLayer.addTo(map);
+      else map.removeLayer(cityHubsLayer);
+    });
+
+    routeToggle?.addEventListener('change', () => {
+      if (routeToggle.checked) routeLayer.addTo(map);
+      else map.removeLayer(routeLayer);
+    });
+
+    // Haversine & Route Rendering
+    function haversineKm([lat1, lon1], [lat2, lon2]) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function formatHours(totalHours) {
+      const h = Math.floor(totalHours);
+      const m = Math.round((totalHours - h) * 60);
+      return `${h}h ${m}m`;
+    }
+
+    function buildCurvedPoints([lat1, lon1], [lat2, lon2], segments = 36) {
+      const pts = [];
+      const midLat = (lat1 + lat2) / 2;
+      const midLon = (lon1 + lon2) / 2;
+      const dLat = lat2 - lat1;
+      const dLon = lon2 - lon1;
+      const offset = Math.min(4.5, Math.hypot(dLat, dLon) * 0.14);
+      const ctrlLat = midLat - dLon * 0.08 * (offset / 3.5);
+      const ctrlLon = midLon + dLat * 0.08 * (offset / 3.5);
+
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const inv = 1 - t;
+        const lat = inv * inv * lat1 + 2 * inv * t * ctrlLat + t * t * lat2;
+        const lon = inv * inv * lon1 + 2 * inv * t * ctrlLon + t * t * lon2;
+        pts.push([lat, lon]);
+      }
+      return pts;
+    }
+
+    function updateRoute() {
+      const o = document.getElementById('map-origin').value;
+      const d = document.getElementById('map-dest').value;
+      const p1 = coords[o];
+      const p2 = coords[d];
+      if (!p1 || !p2) return;
+
+      routeLayer.clearLayers();
+
+      const startIcon = L.divIcon({
+        className: '',
+        html: '<div class="custom-map-pin" style="background:#4f46e5;">A</div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
+      });
+
+      const endIcon = L.divIcon({
+        className: '',
+        html: '<div class="custom-map-pin" style="background:#f97316;">B</div>',
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
+      });
+
+      L.marker(p1, { icon: startIcon }).bindPopup(`<strong>Origin:</strong> ${o}`).addTo(routeLayer);
+      L.marker(p2, { icon: endIcon }).bindPopup(`<strong>Destination:</strong> ${d}`).addTo(routeLayer);
+
+      const curved = buildCurvedPoints(p1, p2);
+      L.polyline(curved, {
+        color: '#f97316',
+        weight: 4.5,
+        opacity: 0.95,
+        dashArray: '10 8',
+        className: 'animated-route'
+      }).addTo(routeLayer);
+
+      const bounds = L.latLngBounds([p1, p2]);
+      map.fitBounds(bounds, { padding: [60, 60], maxZoom: 8 });
+
+      const distKm = haversineKm(p1, p2);
+      const roadKm = distKm * 1.28;
+      const flightHours = distKm / 720 + 0.45;
+      const roadHours = roadKm / 56;
+
+      document.getElementById('route-haversine').textContent = `${Math.round(distKm).toLocaleString('en-IN')} km`;
+      document.getElementById('route-road-km').textContent = d === 'Bali' ? 'N/A (Sea/Air)' : `${Math.round(roadKm).toLocaleString('en-IN')} km`;
+      document.getElementById('route-flight').textContent = formatHours(flightHours);
+      document.getElementById('route-drive').textContent = d === 'Bali' ? 'International flight' : `~${formatHours(roadHours)}`;
+
+      document.getElementById('open-gmaps-link').href =
+        `https://www.google.com/maps/dir/${encodeURIComponent(o)}/${encodeURIComponent(d)}`;
+    }
+
+    document.getElementById('calc-route-btn')?.addEventListener('click', updateRoute);
+    document.getElementById('map-origin')?.addEventListener('change', updateRoute);
+    document.getElementById('map-dest')?.addEventListener('change', updateRoute);
+
+    updatePlanner();
+    updateRoute();
+
+    // 5. FAQ Accordion
+    document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
+      trigger.addEventListener('click', () => {
+        const item = trigger.closest('.accordion-item');
+        const isOpen = item.classList.contains('open');
+        document.querySelectorAll('.accordion-item').forEach((el) => el.classList.remove('open'));
+        if (!isOpen) item.classList.add('open');
+      });
+    });
+  </script>
+</body>
+</html>
+    updateRoute();
+
+    // 5. FAQ Accordion
+    document.querySelectorAll('.accordion-trigger').forEach((trigger) => {
+      trigger.addEventListener('click', () => {
+        const item = trigger.closest('.accordion-item');
+        const isOpen = item.classList.contains('open');
+        document.querySelectorAll('.accordion-item').forEach((el) => el.classList.remove('open'));
+        if (!isOpen) item.classList.add('open');
+      });
+    });
+  </script>
+</body>
+</html>
